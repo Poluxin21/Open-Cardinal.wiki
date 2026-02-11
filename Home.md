@@ -15,7 +15,7 @@ Ele implementa o ciclo ODA (Observe-Decide-Act) em tempo real, permitindo corre�
 Por onde começar?
 
 - Entenda como funciona: [Arquitetura do Sistema](https://github.com/Poluxin21/Open-Cardinal/wiki/Architeture)
-- Aprenda a escrever regras: [Guia da API Lua](https://www.google.com/search?q=Lua-API)
+- Aprenda a escrever regras: [Guia da API Lua](https://github.com/Poluxin21/Open-Cardinal/wiki/Script-Lua)
 - Integre seu software: [Protocolo gRPC](https://www.google.com/search?q=Protocol)
 
 Este projeto é Open Source sob a licença MIT.
