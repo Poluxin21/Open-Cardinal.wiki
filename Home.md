@@ -14,7 +14,7 @@ Ele implementa o ciclo ODA (Observe-Decide-Act) em tempo real, permitindo corre√
 
 Por onde come√ßar?
 
-- Entenda como funciona: [Arquitetura do Sistema](https://www.google.com/search?q=Architecture)
+- Entenda como funciona: [Arquitetura do Sistema](https://github.com/Poluxin21/Open-Cardinal/wiki/Architeture)
 - Aprenda a escrever regras: [Guia da API Lua](https://www.google.com/search?q=Lua-API)
 - Integre seu software: [Protocolo gRPC](https://www.google.com/search?q=Protocol)
 
