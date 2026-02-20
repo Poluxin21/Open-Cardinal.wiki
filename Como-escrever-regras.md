@@ -72,3 +72,42 @@ return {
     priority = 0
 }
 ```
+
+### Escrevendo regras com memoria de persistencia
+
+```lua
+-- Regra: Desligar servidor apenas se a temperatura passar de 90ºC por 3 vezes seguidas.
+
+local temp = tonumber(pulse.telemetry["cpu_temp"]) or 0
+local agente_id = pulse.agent_id
+
+-- 1. Lemos a memória persistente do banco (Await automático por baixo dos panos)
+local key = agente_id .. "_overheat_strikes"
+local strikes = tonumber(redb_api.get(key)) or 0
+
+if temp > 90 then
+    strikes = strikes + 1
+    -- 2. Salvamos o novo estado no disco
+    redb_api.set(key, strikes)
+
+    print("[ALERTA] Strike " .. strikes .. "/3 para o agente " .. agente_id)
+
+    if strikes >= 3 then
+        -- 3. Reseta a memória e aplica a punição
+        redb_api.set(key, 0)
+        return {
+            action = "SHUTDOWN",
+            cmd_name = "PERSISTENT_OVERHEAT",
+            priority = 1000,
+            params = { ["msg"] = "Temperatura crítica mantida por muito tempo." }
+        }
+    end
+else
+    -- Se a temperatura baixou, o sistema se recuperou. Resetamos o contador.
+    if strikes > 0 then
+        redb_api.set(key, 0)
+    end
+end
+
+return { action = "IDLE", priority = 0 }
+```
