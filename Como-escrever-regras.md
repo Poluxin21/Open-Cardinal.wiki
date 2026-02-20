@@ -50,8 +50,6 @@ return {
 Como múltiplos scripts podem rodar para o mesmo agente, o Cardinal utiliza um sistema de Leilão de Prioridade.
 Sendo 0 a prioridade minima e 1000 a prioridade máxima.
 
-### Exemplo Completo
-
 ```lua
 -- Verifica telemetria
 local temp = tonumber(pulse.telemetry["engine_temp"]) or 0
@@ -73,7 +71,7 @@ return {
 }
 ```
 
-### Escrevendo regras com memoria de persistencia
+## Escrevendo regras com memoria de persistencia
 
 ```lua
 -- Regra: Desligar servidor apenas se a temperatura passar de 90ºC por 3 vezes seguidas.
