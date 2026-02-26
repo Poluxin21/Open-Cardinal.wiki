@@ -16,6 +16,6 @@ Por onde começar?
 
 - Entenda como funciona: [Arquitetura do Sistema](https://github.com/Poluxin21/Open-Cardinal/wiki/Architeture)
 - Aprenda a escrever regras: [Guia da API Lua](https://github.com/Poluxin21/Open-Cardinal/wiki/Script-Lua)
-- Integre seu software: [Protocolo gRPC](https://github.com/Poluxin21/Open-Cardinal/wiki/Conex%C3%A3o)
+- Integre seu software: [Protocolo gRPC](https://github.com/Poluxin21/Open-Cardinal/wiki/gRPC)
 
 Este projeto é Open Source sob a licença MIT.
