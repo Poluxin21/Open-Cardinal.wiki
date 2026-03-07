@@ -1,11 +1,16 @@
-# A Interferência humana no sistema autônomo
+# A Interferência Humana no Sistema Autônomo
 
 ---
 
 ## O que é o Heathcliff?
 
-Heathcliff é como chamamos o modulo de interferencia humana dentro do open cardinal
-ele te permite sobrepor regras acima das proprias regras escritas, assim permitindo que você envie uma resposta forçada para o agente
+**Heathcliff** é o módulo responsável pela **interferência humana** dentro do **Open Cardinal**.
+
+Ele permite que operadores **sobreponham as regras definidas no sistema autônomo**, possibilitando o envio de respostas ou comandos forçados diretamente para um agente.
+
+Com o Heathcliff, é possível **intervir manualmente na decisão do sistema**, mesmo quando já existem regras definidas no mecanismo de execução. Isso garante que operadores tenham a capacidade de **forçar uma reação específica**, ignorando temporariamente as regras previamente configuradas.
+
+Esse mecanismo existe para garantir **controle operacional, resposta a emergências e capacidade de intervenção manual**, assegurando que o sistema permaneça controlável mesmo em cenários de execução totalmente autônoma.
 
 ## Como usar
 
