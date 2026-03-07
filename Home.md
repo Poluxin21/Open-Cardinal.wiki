@@ -18,4 +18,8 @@ Por onde começar?
 - Aprenda a escrever regras: [Guia da API Lua](https://github.com/Poluxin21/Open-Cardinal/wiki/Script-Lua)
 - Integre seu software: [Protocolo gRPC](https://github.com/Poluxin21/Open-Cardinal/wiki/gRPC)
 
+Modulos:
+
+- [HeathCliff](https://github.com/Poluxin21/Open-Cardinal/wiki/heathcliff)
+
 Este projeto é Open Source sob a licença MIT.
