@@ -1,119 +1,112 @@
-<html>
-<body>
-<!--StartFragment--><html><head></head><body><h1>Sentinel gRPC – Especificação Técnica</h1>
-<p>Este documento descreve o serviço Sentinel, suas mensagens, contrato gRPC e o processo de geração de clientes para múltiplas linguagens.</p>
-<p>O arquivo <code>.proto</code> oficial está localizado em <code>proto/cardinal.proto</code> no repositório.</p>
-<hr>
-<h2>Visão Geral do Serviço</h2>
-<p>O Sentinel é um serviço gRPC responsável por supervisionar agentes distribuídos. Ele opera no modelo request/response (unário) ou streaming bidirecional, permitindo a troca contínua de estado (telemetria) por decisões de controle (ações).</p>
-<hr>
-<h2>Definição do Serviço</h2>
-<pre><code class="language-proto">service Sentinel {
-  // Sync troca o estado atual do agente por uma decisão do controlador.
-  // Pode ser utilizado como RPC unário ou streaming bidirecional.
-  rpc Sync (Pulse) returns (Reaction);
+# Conexão e autenticação
+
+Como um agente (jogo, dispositivo IoT, microserviço) se conecta ao Cardinal, e como proteger essa conexão.
+O contrato das mensagens está em [gRPC](gRPC).
+
+---
+
+## Endereços e portas
+
+| Serviço | Porta padrão | Para quê |
+|---|---|---|
+| gRPC | `50051` | Agentes (`Sentinel.Sync`) |
+| HTTP | `8080` | `/healthz`, `/readyz`, `/metrics`, `/v1/*` (operadores) |
+| Controle | `127.0.0.1:19876` | CLI ⇄ daemon (**só loopback**, exige token) |
+| Cluster | `50052` | Entre hosts Raft ([Cluster](Cluster-Raft)) |
+
+**Onde o Cardinal escuta** (`bind`):
+
+* **Daemon:** só em loopback (`::1` e `127.0.0.1`). Para receber agentes de outras máquinas, configure
+  `"bind": "all"` ou uma lista de IPs (`["10.0.0.5"]`) em `config/config.json`.
+* **Docker / Swarm / Kubernetes:** `0.0.0.0` (loopback dentro de um container não serve a ninguém).
+
+> **Mudou:** antes, o gRPC escutava em `[::1]` e o HTTP em `0.0.0.0`, sem autenticação. Agora, ao expor o serviço,
+> a autenticação passa a ser **exigida**: o daemon sobe e avisa (`authentication is required but no API key exists
+> yet. Run: open-cardinal tenant issue-key default`), e todo pulse sem chave recebe `UNAUTHENTICATED` até você
+> emitir uma. Forçar `security.mode: open` com um endereço exposto é **recusado na inicialização**
+> (`security.allow_insecure_remote` existe, com esse nome, só para laboratório).
+
+---
+
+## Chaves de API
+
+Cada agente se identifica com a **chave de API** do seu tenant, em todo pulse:
+
+```bash
+open-cardinal tenant issue-key default --label fleet-eu --agent-prefix eu-
+# → api_key: ck_...    (mostrada UMA vez; só o SHA-256 é guardado)
+```
+
+O agente envia o metadado gRPC `authorization: Bearer ck_...` (exemplos em [gRPC](gRPC)).
+
+* `--agent-prefix eu-`: a chave só pode agir como agentes cujo `agent_id` começa com `eu-`. Duas frotas não
+  conseguem se passar uma pela outra.
+* **Revogar:** `open-cardinal tenant revoke-key default fleet-eu` (vale imediatamente).
+* **Emitir a primeira chave liga a autenticação** (no modo `auto`, daemon em loopback). Até lá o daemon aceita
+  chamadas anônimas como o tenant `default`, exatamente como antes.
+* `security.mode`: `auto` (padrão), `open` ou `required` — veja [Configuração](Configuracao).
+
+Por que isso importa: sem autenticação, **quem alcança a porta pode forjar o `agent_id` de outro agente, apagar o
+estado dele e suprimir um `SHUTDOWN`** (falha F-02, reproduzida e corrigida — veja [Segurança](Seguranca)).
+
+---
+
+## TLS e mTLS
+
+O Cardinal traz um gerador de certificados (não precisa de `openssl`):
+
+```bash
+open-cardinal tls init-ca --dir certs                                  # CA privada: ca.pem / ca.key
+open-cardinal tls issue --dir certs --name server --ip 10.0.0.5 --dns cardinal.exemplo.com   # server.pem / server.key
+open-cardinal tls issue --dir certs --name agent1                      # certificado de cliente (mTLS): agent1.pem / agent1.key
+```
+
+Servidor — `config/config.json`:
+
+```json
+{
+  "security": {
+    "tls": {
+      "cert_file": "certs/server.pem",
+      "key_file": "certs/server.key",
+      "client_ca_file": "certs/ca.pem"
+    }
+  }
 }
-</code></pre>
-<hr>
-<h2>Contratos de Mensagens</h2>
-<h3>Pulse (Entrada)</h3>
-<p>Mensagem enviada pelo agente supervisionado ao Cardinal, representando um snapshot do estado atual do sistema.</p>
+```
 
-Campo | Tipo | Tag | Obrigatório | Descrição
--- | -- | -- | -- | --
-agent_id | string | 1 | Sim | Identificador único do agente. Utilizado para resolução de regras e contexto de execução.
-timestamp | int64 | 2 | Sim | Unix Timestamp (UTC) do momento da coleta, usado para auditoria e correlação temporal.
-telemetry | map | 3 | Não | Conjunto extensível de métricas e estados. Valores numéricos devem ser serializados como string.
+* Com `cert_file` + `key_file`, o gRPC dos agentes **e** o HTTP passam a ser TLS.
+* Com `client_ca_file`, vira **mTLS**: o agente também precisa apresentar um certificado assinado por essa CA.
+* Certificados são lidos na inicialização (trocá-los exige reiniciar).
 
+Cliente de teste:
 
-<hr>
-<h2>Geração de Clientes gRPC</h2>
-<p>A geração de clientes é feita a partir do compilador <code>protoc</code>. Certifique-se de que o compilador e os plugins da linguagem alvo estejam instalados.</p>
-<h3>Pré-requisitos Gerais</h3>
-<ul>
-<li><code>protoc</code> ≥ 3.20</li>
-<li>Arquivo <code>cardinal.proto</code></li>
-</ul>
-<hr>
-<h3>Python</h3>
-<pre><code class="language-bash">python -m grpc_tools.protoc \
-  -I./proto \
-  --python_out=. \
-  --grpc_python_out=. \
-  ./proto/cardinal.proto
-</code></pre>
-<p>Arquivos gerados:</p>
-<ul>
-<li><code>cardinal_pb2.py</code></li>
-<li><code>cardinal_pb2_grpc.py</code></li>
-</ul>
-<hr>
-<h3>Java</h3>
-<pre><code class="language-bash">protoc \
-  -I=./proto \
-  --java_out=./generated \
-  --grpc-java_out=./generated \
-  ./proto/cardinal.proto
-</code></pre>
-<p>Arquivos gerados:</p>
-<ul>
-<li>Classes Java para mensagens (<code>Pulse</code>, <code>Reaction</code>)</li>
-<li>Stub gRPC (<code>SentinelGrpc</code>)</li>
-</ul>
-<p>Dependências comuns (Gradle):</p>
-<ul>
-<li><code>io.grpc:grpc-netty-shaded</code></li>
-<li><code>io.grpc:grpc-protobuf</code></li>
-<li><code>io.grpc:grpc-stub</code></li>
-</ul>
-<hr>
-<h3>C# (.NET)</h3>
-<pre><code class="language-bash">protoc \
-  -I=./proto \
-  --csharp_out=./generated \
-  --grpc_out=./generated \
-  --plugin=protoc-gen-grpc=grpc_csharp_plugin \
-  ./proto/cardinal.proto
-</code></pre>
-<p>Arquivos gerados:</p>
-<ul>
-<li>Classes C# para mensagens</li>
-<li>Cliente gRPC (<code>Sentinel.SentinelClient</code>)</li>
-</ul>
-<p>Pacotes NuGet:</p>
-<ul>
-<li><code>Grpc.Net.Client</code></li>
-<li><code>Google.Protobuf</code></li>
-<li><code>Grpc.Tools</code></li>
-</ul>
-<hr>
-<h3>Node.js</h3>
-<pre><code class="language-bash">npm install @grpc/grpc-js @grpc/proto-loader
-</code></pre>
-<p>Carregamento dinâmico do <code>.proto</code>:</p>
-<pre><code class="language-js">const grpc = require('@grpc/grpc-js');
-const protoLoader = require('@grpc/proto-loader');
+```bash
+client --addr https://10.0.0.5:50051 --ca certs/ca.pem --cert certs/agent1.pem --key certs/agent1.key \
+       --server-name cardinal.exemplo.com --api-key ck_... ping --id Rocket_01
+```
 
-const packageDef = protoLoader.loadSync('proto/cardinal.proto');
-const proto = grpc.loadPackageDefinition(packageDef);
+Para o TLS **entre os hosts do cluster**, veja [Cluster (Raft)](Cluster-Raft#segurança-do-cluster).
 
-const client = new proto.Sentinel('localhost:50051', grpc.credentials.createInsecure());
-</code></pre>
-<blockquote>
-<p><strong>Observação:</strong> Em Node.js, a prática recomendada é o uso de carregamento dinâmico em vez de código gerado estaticamente.</p>
-</blockquote>
-<hr>
-<h2>Considerações de Versionamento</h2>
-<ul>
-<li>Mudanças devem preservar compatibilidade backward sempre que possível.</li>
-<li>Novos campos devem ser adicionados com tags inéditas.</li>
-<li>Campos não reconhecidos são ignorados automaticamente pelos clientes.</li>
-</ul>
-<hr>
-<h2>Segurança e Observabilidade</h2>
-<ul>
-<li>Recomenda-se o uso de mTLS para autenticação entre agentes e o Cardinal.</li>
-<li>O campo <code>trace_id</code> deve ser propagado para logs, métricas e sistemas de tracing distribuído (ex: OpenTelemetry).</li>
-</ul></body></html><!--EndFragment-->
-</body>
-</html>
+---
+
+## Verificando
+
+```bash
+curl localhost:8080/healthz          # vivo?
+curl localhost:8080/readyz           # pronto? (regras carregadas, banco ok e, em cluster, líder conhecido)
+open-cardinal status                 # estado do daemon (usa o token de admin)
+client ping --id Rocket_01 -t fuel=53
+```
+
+### Erros comuns
+
+| Sintoma | Causa |
+|---|---|
+| `UNAUTHENTICATED` (`missing credentials`) | Faltou `authorization: Bearer ck_...`, a chave foi revogada, ou você acabou de expor o serviço e ainda não emitiu nenhuma chave |
+| `PERMISSION_DENIED` | O `agent_id` não começa com o `agent_prefix` da chave |
+| `INVALID_ARGUMENT` | Pulse fora dos limites (id vazio/longo, telemetria grande demais) |
+| `RESOURCE_EXHAUSTED` | *Rate limit* ou daemon saturado: use *backoff* |
+| Conexão recusada de outra máquina | O daemon escuta só em loopback: configure `bind` |
+| O daemon não inicia: `refusing to listen on a non-loopback address without authentication` | `security.mode: open` com `bind` exposto: use `required` (recomendado) ou `auto` |
+| `open-cardinal status` → `authentication failed` | O CLI não usou o token certo: rode no diretório do daemon ou use `--home` / `--token` |
